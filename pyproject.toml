@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claimproof-studio"
+version = "0.1.0"
+description = "Offline-first AI citation, verbatim quote, AST file:line symbol, manifest slopsquatting, and multi-model consensus verifier"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = []
+keywords = [
+  "ai-verification",
+  "citation-grounding",
+  "slopsquatting",
+  "ast-verifier",
+  "mcp-server",
+  "multi-model-consensus",
+]
+
+[project.optional-dependencies]
+cloud = [
+  "transformers>=4.44.0",
+  "torch>=2.3.0",
+  "gradio>=4.44.0",
+  "sentencepiece>=0.2.0",
+]
+
+[project.scripts]
+claimproof = "claimproof.cli:main"
+claimproof-mcp = "claimproof.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["claimproof*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "UP", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+explicit_package_bases = true
+namespace_packages = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_return_any = true
+no_implicit_optional = true

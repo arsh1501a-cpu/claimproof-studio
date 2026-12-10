@@ -1,0 +1,16 @@
+{
+  "name": "claimproof-studio",
+  "version": "0.1.0",
+  "description": "Offline-first AI citation, verbatim quote, AST file:line symbol, dependency slopsquatting, and multi-model consensus verifier.",
+  "author": {
+    "name": "ClaimProof Studio Contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "citation-verification",
+    "ast-grounding",
+    "slopsquatting",
+    "multi-model-consensus",
+    "mcp"
+  ]
+}

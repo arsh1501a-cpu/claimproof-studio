@@ -1,0 +1,13 @@
+{
+  "name": "claimproof-studio-ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-contained TypeScript/HTML workbench frontend for ClaimProof Studio",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "node --test tests/ui/workbench.test.mjs"
+  }
+}

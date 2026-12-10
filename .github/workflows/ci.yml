@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Python lint, typecheck, notebook AST check, and pytest
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest ruff mypy
+          ruff check .
+          mypy --ignore-missing-imports --no-error-summary .
+          python -c "import ast, json, pathlib; nb = json.loads(pathlib.Path('cloud/colab_kaggle_runner.ipynb').read_text(encoding='utf-8')); [ast.parse(''.join(c.get('source', []))) for c in nb.get('cells', []) if c.get('cell_type') == 'code']; print('Notebook AST valid')"
+          PYTEST_WORKERS=2 python -m pytest -q
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run TypeScript typecheck, ESLint, Node tests, MCP stdio, and hook smoke
+        shell: bash
+        run: |
+          npm install --no-save typescript eslint
+          npx tsc --noEmit
+          npx eslint .
+          npm test
+          node -e "
+            const fs = require('node:fs');
+            for (const f of ['.claude-plugin/plugin.json', '.mcp.json', 'hooks/hooks.json']) {
+              JSON.parse(fs.readFileSync(f, 'utf8'));
+            }
+            console.log('Plugin JSON manifests valid');
+          "
+          python -c "
+          import json, subprocess, sys
+          reqs = (
+              json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2024-11-05', 'capabilities': {}, 'clientInfo': {'name': 'ci', 'version': '1.0'}}}) + '\n'
+              + json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n'
+              + json.dumps({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}}) + '\n'
+          )
+          proc = subprocess.run(['node', 'scripts/mcp_stdio.mjs'], input=reqs, capture_output=True, text=True, timeout=20, check=True)
+          assert 'verify_claims' in proc.stdout, proc.stdout
+          hook = subprocess.run(['node', 'hooks/run_hook.mjs'], input='{\"tool_name\": \"Write\"}', capture_output=True, text=True, timeout=15, check=True)
+          assert hook.stdout.strip().startswith('{'), hook.stdout
+          print('MCP stdio and hook launchers verified')
+          "
+
+      - name: Run Playwright desktop and mobile UI check
+        if: ${{ runner.os == 'Ubuntu' }}
+        shell: bash
+        run: |
+          pip install playwright
+          python -m playwright install chromium --with-deps
+          python -c "
+          import functools, http.server, socketserver, threading
+          from playwright.sync_api import sync_playwright
+
+          class Quiet(http.server.SimpleHTTPRequestHandler):
+              def log_message(self, fmt, *args): pass
+
+          server = socketserver.ThreadingTCPServer(('127.0.0.1', 0), functools.partial(Quiet, directory='.'))
+          port = server.server_address[1]
+          t = threading.Thread(target=server.serve_forever, daemon=True)
+          t.start()
+          try:
+              with sync_playwright() as p:
+                  b = p.chromium.launch(headless=True)
+                  for name, w, h in [('desktop', 1280, 800), ('mobile', 390, 844)]:
+                      ctx = b.new_context(viewport={'width': w, 'height': h})
+                      page = ctx.new_page()
+                      errs = []
+                      page.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+                      page.on('pageerror', lambda e: errs.append(str(e)))
+                      page.on('response', lambda r: errs.append(f'{r.status} {r.url}') if r.status >= 400 else None)
+                      page.goto(f'http://127.0.0.1:{port}/web/index.html', wait_until='load')
+                      page.wait_for_timeout(200)
+                      for target in ['claims', 'workspace', 'consensus', 'integrations']:
+                          page.locator(f'[data-view-target=\"{target}\"]').click()
+                          page.wait_for_timeout(80)
+                          overflow = page.evaluate('Math.max(0, document.documentElement.scrollWidth - window.innerWidth)')
+                          assert overflow <= 24, f'{name} {target} overflow={overflow}'
+                          vis = page.evaluate(\"Array.from(document.querySelectorAll('[data-view-panel]')).filter(e => getComputedStyle(e).display !== 'none').map(e => e.getAttribute('data-view-panel'))\")
+                          assert vis == [target], f'{name} {target} visible={vis}'
+                      assert not errs, f'{name} errors={errs}'
+                      ctx.close()
+                  b.close()
+              print('Playwright desktop+mobile UI check passed')
+          finally:
+              server.shutdown()
+              server.server_close()
+          "
+
+      - name: Verify required OSS docs and hygiene
+        shell: bash
+        run: |
+          test -s README.md && test -s llms.txt && test -s LICENSE && test -f .gitignore
+
+  release:
+    name: Build & Publish Release Assets
+    needs: verify
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build cross-platform wheel, sdist, and bundle archive
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip build
+          mkdir -p release-assets
+          python -m build --outdir release-assets
+          TAG="${GITHUB_REF_NAME}"
+          python -c "
+          import os, pathlib, zipfile
+          out = pathlib.Path('release-assets/claimproof-studio-' + os.environ['TAG'] + '-bundle.zip')
+          skip = {'.git', '.github', 'release-assets', 'node_modules', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache'}
+          with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+              for root, dirs, files in os.walk('.'):
+                  dirs[:] = [d for d in sorted(dirs) if d not in skip]
+                  for f in sorted(files):
+                      p = pathlib.Path(root) / f
+                      zf.write(p, p.as_posix().lstrip('./'))
+          print('Built', out)
+          "
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Upload release assets idempotently
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "ClaimProof Studio $TAG" --notes "Automated cross-platform CPU build and release assets for $TAG."
+          gh release upload "$TAG" release-assets/* --clobber

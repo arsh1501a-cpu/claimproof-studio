@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClaimProof Studio — AI Citation, Symbol Grounding &amp; Consensus Workbench</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e192f'/%3E%3Cpath d='M9 17l5 5 9-11' stroke='%233cddc7' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-row">
+        <div class="brand-title">
+          <span class="brand-mark" aria-hidden="true">CP</span>
+          <div>
+            <h1>ClaimProof Studio</h1>
+            <span class="brand-subtitle">AI Citation, AST Symbol &amp; Multi-Model Consensus Verifier</span>
+          </div>
+        </div>
+        <div class="header-badges">
+          <div id="mode-pill" class="status-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="mode-label">Offline CPU Engine</span>
+          </div>
+          <span class="status-pill">&lt;= 640 MB CPU</span>
+        </div>
+      </div>
+      <nav class="tab-nav" role="tablist" aria-label="ClaimProof Workbench Views">
+        <button id="tab-claims" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="panel-claims" data-view-target="claims">Claim Diff</button>
+        <button id="tab-workspace" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-workspace" data-view-target="workspace">Workspace AST</button>
+        <button id="tab-consensus" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-consensus" data-view-target="consensus">Consensus Matrix</button>
+        <button id="tab-integrations" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-integrations" data-view-target="integrations">Integrations</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-shell">
+    <section class="kpi-grid" aria-label="Verification Summary Metrics">
+      <article class="kpi-card">
+        <div class="kpi-label">Grounded Rate</div>
+        <div id="kpi-grounded-pct" class="kpi-value accent-teal">0%</div>
+        <div class="kpi-meta">Lexical + quote offset match</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Verified Quotes</div>
+        <div id="kpi-verified-quotes" class="kpi-value accent-sky">0</div>
+        <div class="kpi-meta">Exact spans anchored locally</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Phantom / Slopsquat</div>
+        <div id="kpi-phantom-symbols" class="kpi-value accent-rose">0</div>
+        <div class="kpi-meta">Missing symbols &amp; typo deps</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Model Consensus</div>
+        <div id="kpi-consensus-score" class="kpi-value accent-amber">0%</div>
+        <div class="kpi-meta">Claude / Gemini / ChatGPT / Grok</div>
+      </article>
+    </section>
+
+    <section id="panel-claims" class="panel-card" role="tabpanel" aria-labelledby="tab-claims" data-view-panel="claims">
+      <div class="panel-head">
+        <h2>Claim &amp; Verbatim Quote Diff Viewer</h2>
+        <div class="action-row">
+          <button id="btn-run-verify" class="btn btn-primary" type="button">Verify Claims</button>
+          <button id="btn-reset-demo" class="btn" type="button">Load Sample Case</button>
+        </div>
+      </div>
+      <div class="split-grid">
+        <div class="field-group">
+          <label for="ai-response-input">AI Response / Markdown Draft</label>
+          <textarea id="ai-response-input" class="textarea-box" aria-label="AI response draft to verify"></textarea>
+        </div>
+        <div class="field-group">
+          <label for="reference-docs-input">Local Reference Evidence Corpus (--- separated)</label>
+          <textarea id="reference-docs-input" class="textarea-box" aria-label="Local reference evidence documents"></textarea>
+        </div>
+      </div>
+      <div id="breakdown-svg-host" class="chart-wrap" aria-label="Verification status chart"></div>
+      <div id="claim-stream" class="claim-stream" aria-live="polite"></div>
+    </section>
+
+    <section id="panel-workspace" class="panel-card" role="tabpanel" aria-labelledby="tab-workspace" data-view-panel="workspace" hidden>
+      <div class="panel-head">
+        <h2>Workspace AST Symbol &amp; Slopsquatting Inspector</h2>
+        <div class="action-row">
+          <button id="btn-run-workspace" class="btn btn-primary" type="button">Audit Workspace</button>
+        </div>
+      </div>
+      <div class="split-grid">
+        <div class="field-group">
+          <label for="workspace-citations-input">AI Code Summary (file:line &amp; install commands)</label>
+          <textarea id="workspace-citations-input" class="textarea-box" aria-label="AI code citations and dependency references"></textarea>
+        </div>
+        <div class="field-group">
+          <label for="workspace-manifest-input">Declared Manifest (pyproject.toml / package.json)</label>
+          <textarea id="workspace-manifest-input" class="textarea-box" aria-label="Declared project manifest"></textarea>
+        </div>
+      </div>
+      <div class="field-group" style="margin-top: 12px;">
+        <label for="workspace-index-input">Indexed Workspace Snapshot (offline preview)</label>
+        <textarea id="workspace-index-input" class="textarea-box" aria-label="Indexed workspace file snapshot"></textarea>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table" aria-label="Workspace citation and slopsquatting audit results">
+          <thead>
+            <tr>
+              <th>Citation</th>
+              <th>Kind</th>
+              <th>Status</th>
+              <th>Diagnostic Detail</th>
+            </tr>
+          </thead>
+          <tbody id="workspace-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="panel-consensus" class="panel-card" role="tabpanel" aria-labelledby="tab-consensus" data-view-panel="consensus" hidden>
+      <div class="panel-head">
+        <h2>Multi-Model Consensus &amp; Contradiction Matrix</h2>
+        <div class="action-row">
+          <button id="btn-run-consensus" class="btn btn-primary" type="button">Compare Models</button>
+        </div>
+      </div>
+      <div class="split-grid">
+        <div class="field-group">
+          <label for="model-claude-input">Claude Output</label>
+          <textarea id="model-claude-input" class="textarea-box" aria-label="Claude model output"></textarea>
+        </div>
+        <div class="field-group">
+          <label for="model-gemini-input">Gemini Output</label>
+          <textarea id="model-gemini-input" class="textarea-box" aria-label="Gemini model output"></textarea>
+        </div>
+        <div class="field-group">
+          <label for="model-chatgpt-input">ChatGPT Output</label>
+          <textarea id="model-chatgpt-input" class="textarea-box" aria-label="ChatGPT model output"></textarea>
+        </div>
+        <div class="field-group">
+          <label for="model-grok-input">Grok Output</label>
+          <textarea id="model-grok-input" class="textarea-box" aria-label="Grok model output"></textarea>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table" aria-label="Multi-model consensus matrix">
+          <thead>
+            <tr>
+              <th>Claim Topic</th>
+              <th>Status</th>
+              <th>Agreeing</th>
+              <th>Dissenting</th>
+              <th>Evidence Summary</th>
+            </tr>
+          </thead>
+          <tbody id="consensus-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="panel-integrations" class="panel-card" role="tabpanel" aria-labelledby="tab-integrations" data-view-panel="integrations" hidden>
+      <div class="panel-head">
+        <h2>MCP Stdio, Claude Code Plugin &amp; Cloud NLI Export</h2>
+      </div>
+      <div class="integrations-grid">
+        <article class="forensic-card">
+          <div class="card-top">
+            <span class="badge badge-verified">Claude Code + MCP</span>
+            <span class="meta-line">Cross-OS Node Launcher</span>
+          </div>
+          <pre class="code-evidence">claude --plugin-dir ./claimproof-studio
+claimproof serve --port 8765 --workspace .
+claimproof verify --input draft.md --sources docs/ --json</pre>
+        </article>
+        <article class="forensic-card">
+          <div class="card-top">
+            <span class="badge badge-info">Optional Cloud NLI</span>
+            <span class="meta-line">Colab / Kaggle / ZeroGPU</span>
+          </div>
+          <p class="meta-line">Export the current JSON bundle into cloud/colab_kaggle_runner.ipynb or cloud/app_gradio_zerogpu.py for DeBERTa-v3 NLI entailment scoring.</p>
+          <label for="cloud-export-preview" class="meta-line">Generated ClaimProof JSON Bundle</label>
+          <textarea id="cloud-export-preview" class="textarea-box" readonly aria-label="Generated ClaimProof JSON export bundle"></textarea>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer-disclaimer">
+    ClaimProof Studio runs deterministically on CPU under 640 MB RAM and can make mistakes on semantic nuance; review verdicts before critical use. Shipped AS IS under the MIT License.
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

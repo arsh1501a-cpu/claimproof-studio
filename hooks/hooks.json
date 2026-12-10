@@ -1,0 +1,28 @@
+{
+  "description": "ClaimProof Studio verification hooks for cited file:line paths, AST symbols, and imports",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.mjs\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/run_hook.mjs\" --event Stop",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+# claimproof-studio
+
+> ClaimProof Studio — Offline-first AI citation, verbatim quote, AST file:line symbol, manifest slopsquatting, and multi-model consensus verifier for Claude, Gemini, ChatGPT, Grok, and coding CLIs.
+
+## Overview
+
+- Slug: `claimproof-studio`
+- Primary Documentation: [README.md](README.md)
+- License: [LICENSE](LICENSE)
+- Runtime Envelope: CPU-only local core (<= 640 MB RAM, Python 3.11+ stdlib only, SQLite WAL/FTS5); optional cloud NLI entailment in Colab/Kaggle/ZeroGPU.
+
+## Quickstart & Interfaces
+
+- CLI Entrypoint: `PYTHONPATH=src python -m claimproof {verify,audit-workspace,consensus,ingest,search,serve,mcp} --json`
+- Local Live Workbench: `PYTHONPATH=src python -m claimproof serve --host 127.0.0.1 --port 8765 --workspace .` (serves [web/index.html](web/index.html))
+- MCP Stdio Server: `node scripts/mcp_stdio.mjs` (`verify_claims`, `audit_workspace`, `compare_consensus`, `ingest_evidence`, `search_evidence`)
+- Claude Code Plugin & Portable Agent Skill: [.claude-plugin/plugin.json](.claude-plugin/plugin.json), [.mcp.json](.mcp.json), [hooks/hooks.json](hooks/hooks.json), [SKILL.md](SKILL.md), [skills/claimproof-verifier/SKILL.md](skills/claimproof-verifier/SKILL.md)
+- Cloud Companion: [cloud/colab_kaggle_runner.ipynb](cloud/colab_kaggle_runner.ipynb), [cloud/app_gradio_zerogpu.py](cloud/app_gradio_zerogpu.py)
+
+## Limitations
+
+- `claimproof-studio` can make mistakes on nuanced semantic paraphrases or dynamic runtime bindings and is provided AS IS under [LICENSE](LICENSE).
