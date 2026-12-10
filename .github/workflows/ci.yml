@@ -138,19 +138,20 @@ jobs:
           python-version: "3.11"
 
       - name: Build cross-platform wheel, sdist, and bundle archive
+        env:
+          TAG: ${{ github.ref_name }}
         shell: bash
         run: |
           python -m pip install --upgrade pip build
           mkdir -p release-assets
           python -m build --outdir release-assets
-          TAG="${GITHUB_REF_NAME}"
           python -c "
           import os, pathlib, zipfile
           out = pathlib.Path('release-assets/claimproof-studio-' + os.environ['TAG'] + '-bundle.zip')
-          skip = {'.git', '.github', 'release-assets', 'node_modules', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache'}
+          skip = {'.git', '.github', 'release-assets', 'node_modules', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', 'build', 'dist'}
           with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
               for root, dirs, files in os.walk('.'):
-                  dirs[:] = [d for d in sorted(dirs) if d not in skip]
+                  dirs[:] = [d for d in sorted(dirs) if d not in skip and not d.endswith('.egg-info')]
                   for f in sorted(files):
                       p = pathlib.Path(root) / f
                       zf.write(p, p.as_posix().lstrip('./'))
