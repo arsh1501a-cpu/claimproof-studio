@@ -9,28 +9,43 @@ const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || path.resolve(here, "..");
 const srcDir = path.join(pluginRoot, "src");
 const hookScript = path.join(pluginRoot, "hooks", "verify_guard.py");
 
-function resolveOnPath(exeName) {
+function resolveAllOnPath(exeName) {
   const pathEnv = process.env.PATH || "";
   const dirs = pathEnv.split(path.delimiter).filter(Boolean);
-  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
+  const exts = process.platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
+  const matches = [];
   for (const dir of dirs) {
-    if (process.platform === "win32" && dir.toLowerCase().includes("\\microsoft\\windowsapps")) {
+    if (process.platform === "win32" && dir.toLowerCase().includes("windowsapps")) {
       continue;
     }
     for (const ext of exts) {
       const candidate = path.join(dir, exeName.endsWith(ext) ? exeName : exeName + ext);
-      if (fs.existsSync(candidate)) {
-        return candidate;
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          matches.push(candidate);
+          break;
+        }
+      } catch {
+        // Skip unreadable PATH entries
       }
     }
   }
-  return null;
+  return matches;
+}
+
+function isWorkingPython(cmd, prefixArgs) {
+  const probe = spawnSync(cmd, [...prefixArgs, "-c", "import sys"], {
+    shell: false,
+    stdio: "ignore",
+    windowsHide: true,
+    timeout: 4000,
+  });
+  return probe.status === 0;
 }
 
 function findPython() {
-  const candidates = [];
-  if (process.env.CLAIMPROOF_PYTHON) {
-    candidates.push([process.env.CLAIMPROOF_PYTHON, []]);
+  if (process.env.CLAIMPROOF_PYTHON && isWorkingPython(process.env.CLAIMPROOF_PYTHON, [])) {
+    return { cmd: process.env.CLAIMPROOF_PYTHON, prefixArgs: [] };
   }
   const order =
     process.platform === "win32"
@@ -38,49 +53,55 @@ function findPython() {
       : [["python3", []], ["python", []], ["py", ["-3"]]];
 
   for (const [name, prefixArgs] of order) {
-    const resolved = resolveOnPath(name);
-    if (resolved) {
-      candidates.push([resolved, prefixArgs]);
-    }
-  }
-
-  for (const [cmd, prefixArgs] of candidates) {
-    const probe = spawnSync(cmd, [...prefixArgs, "-c", "import sys"], {
-      shell: false,
-      stdio: "ignore",
-      windowsHide: true,
-      timeout: 3000,
-    });
-    if (probe.status === 0) {
-      return { cmd, prefixArgs };
+    for (const candidate of resolveAllOnPath(name)) {
+      if (isWorkingPython(candidate, prefixArgs)) {
+        return { cmd: candidate, prefixArgs };
+      }
     }
   }
   return null;
 }
 
-const py = findPython();
-if (!py) {
-  process.stdout.write(JSON.stringify({ continue: true }) + "\n");
-  process.exit(0);
-}
+const chunks = [];
+process.stdin.on("data", (chunk) => {
+  chunks.push(chunk);
+});
 
-const env = { ...process.env };
-env.PYTHONPATH = env.PYTHONPATH ? `${srcDir}${path.delimiter}${env.PYTHONPATH}` : srcDir;
-
-const result = spawnSync(
-  py.cmd,
-  [...py.prefixArgs, hookScript, ...process.argv.slice(2)],
-  {
-    env,
-    stdio: "inherit",
-    shell: false,
-    windowsHide: true,
+process.stdin.on("end", () => {
+  const stdinBuf = Buffer.concat(chunks);
+  const py = findPython();
+  if (!py) {
+    process.stdout.write(JSON.stringify({ continue: true }) + "\n");
+    process.exit(0);
   }
-);
 
-if (result.error) {
-  process.stdout.write(JSON.stringify({ continue: true }) + "\n");
-  process.exit(0);
-}
+  const env = { ...process.env };
+  env.PYTHONPATH = env.PYTHONPATH ? `${srcDir}${path.delimiter}${env.PYTHONPATH}` : srcDir;
 
-process.exit(result.status ?? 0);
+  const result = spawnSync(
+    py.cmd,
+    [...py.prefixArgs, hookScript, ...process.argv.slice(2)],
+    {
+      env,
+      input: stdinBuf,
+      stdio: ["pipe", "pipe", "pipe"],
+      shell: false,
+      windowsHide: true,
+      timeout: 12000,
+    }
+  );
+
+  if (result.error || result.status === null) {
+    process.stdout.write(JSON.stringify({ continue: true }) + "\n");
+    process.exit(0);
+  }
+  if (result.stdout && result.stdout.length > 0) {
+    process.stdout.write(result.stdout);
+  }
+  if (result.stderr && result.stderr.length > 0) {
+    process.stderr.write(result.stderr);
+  }
+  process.exit(result.status);
+});
+
+process.stdin.resume();

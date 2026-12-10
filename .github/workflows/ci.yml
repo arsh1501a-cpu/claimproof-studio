@@ -28,6 +28,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Run Python lint, typecheck, notebook AST check, and pytest
         shell: bash
         run: |
@@ -37,11 +42,6 @@ jobs:
           mypy --ignore-missing-imports --no-error-summary .
           python -c "import ast, json, pathlib; nb = json.loads(pathlib.Path('cloud/colab_kaggle_runner.ipynb').read_text(encoding='utf-8')); [ast.parse(''.join(c.get('source', []))) for c in nb.get('cells', []) if c.get('cell_type') == 'code']; print('Notebook AST valid')"
           PYTEST_WORKERS=2 python -m pytest -q
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
 
       - name: Run TypeScript typecheck, ESLint, Node tests, MCP stdio, and hook smoke
         shell: bash

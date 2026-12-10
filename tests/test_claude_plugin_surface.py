@@ -86,7 +86,7 @@ def test_node_mcp_stdio_launcher_handles_initialize_list_and_call() -> None:
         input=payload,
         capture_output=True,
         text=True,
-        timeout=20,
+        timeout=30,
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
@@ -113,7 +113,7 @@ def test_node_hook_launcher_checks_citations_and_handles_empty_stdin() -> None:
         input="",
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=30,
         check=False,
     )
     assert empty_proc.returncode == 0, empty_proc.stderr
@@ -141,7 +141,7 @@ def test_node_hook_launcher_checks_citations_and_handles_empty_stdin() -> None:
             input=hook_input,
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=30,
             check=False,
         )
         assert warn_proc.returncode == 0, warn_proc.stderr
